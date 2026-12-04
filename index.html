@@ -5,122 +5,131 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>왁뿌볼</title>
+
 <style>
 *{box-sizing:border-box}
+
 body{
- margin:0; height:100vh;
- display:grid; place-items:center;
- background:#191522; overflow:hidden;
+ margin:0;
+ height:100vh;
+ display:grid;
+ place-items:center;
+ background:#191522;
+ overflow:hidden;
 }
+
 #game{
- width:100vw;height:100vh;
- display:grid;place-items:center;
- position:relative;
+ width:100vw;
+ height:100vh;
+ display:grid;
+ place-items:center;
 }
+
 #ball{
  width:min(68vw,280px);
  height:min(68vw,280px);
- border:0;border-radius:50%;
+ border:0;
+ border-radius:50%;
  cursor:pointer;
  touch-action:manipulation;
+ -webkit-tap-highlight-color:transparent;
  background:
  radial-gradient(circle at 32% 25%,#fff9 0 7%,transparent 29%),
  #ff91b7;
- box-shadow:inset -18px -22px 30px #8b285455,
- inset 12px 12px 24px #fff8,0 25px 55px #0008;
- transition:.15s;
+ box-shadow:
+ inset -18px -22px 30px #8b285455,
+ inset 12px 12px 24px #fff8,
+ 0 25px 55px #0008;
+ transition:transform .12s;
 }
-#ball.broken{
- opacity:0;
- transform:scale(1.18);
- pointer-events:none;
-}
-.piece{
- position:absolute;left:50%;top:50%;
- width:var(--w);height:var(--h);
- background:var(--c);
- clip-path:polygon(50% 0,100% 35%,72% 100%,0 68%);
- animation:fly .75s forwards;
- pointer-events:none;
-}
-@keyframes fly{
- to{
- transform:translate(var(--x),var(--y)) rotate(var(--r));
- opacity:0;
- }
+
+#ball:active{
+ transform:scale(.91,.86);
 }
 </style>
 </head>
+
 <body>
 <main id="game">
-<button id="ball" aria-label="왁뿌볼 부수기"></button>
+<button id="ball" aria-label="왁뿌볼"></button>
 </main>
+
 <script>
 const ball=document.getElementById('ball');
-let isBroken=false;
 let audioContext;
 
 function playSound(){
+
  const AC=window.AudioContext||window.webkitAudioContext;
  if(!AC)return;
+
  audioContext ||= new AC();
- if(audioContext.state==='suspended')audioContext.resume();
  const ctx=audioContext;
- const master=ctx.createGain();
- master.gain.value=.9;
- master.connect(ctx.destination);
+
+ if(ctx.state==='suspended')ctx.resume();
+
  const now=ctx.currentTime;
 
- for(let i=0;i<38;i++){
-  const duration=.025+Math.random()*.055;
+ // 콰작! 여러 번 부서지는 듯한 바삭한 소리
+ for(let i=0;i<5;i++){
+
+  const duration=.045+Math.random()*.075;
   const length=Math.floor(ctx.sampleRate*duration);
   const buffer=ctx.createBuffer(1,length,ctx.sampleRate);
   const data=buffer.getChannelData(0);
-  for(let j=0;j<length;j++)
-   data[j]=(Math.random()*2-1)*(1-j/length);
+
+  for(let j=0;j<length;j++){
+   const fade=1-j/length;
+   data[j]=(Math.random()*2-1)*fade;
+  }
 
   const source=ctx.createBufferSource();
   source.buffer=buffer;
+
   const filter=ctx.createBiquadFilter();
-  filter.type='highpass';
-  filter.frequency.value=500+Math.random()*2500;
+  filter.type='bandpass';
+  filter.frequency.value=700+Math.random()*2600;
+  filter.Q.value=0.7+Math.random()*2;
+
   const gain=ctx.createGain();
-  const start=now+Math.random()*.16;
+  const start=now+i*(.025+Math.random()*.025);
+  const volume=.12+Math.random()*.2;
+
   gain.gain.setValueAtTime(.0001,start);
-  gain.gain.exponentialRampToValueAtTime(.2,start+.003);
+  gain.gain.exponentialRampToValueAtTime(volume,start+.004);
   gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+
   source.connect(filter);
   filter.connect(gain);
-  gain.connect(master);
+  gain.connect(ctx.destination);
+
   source.start(start);
-  source.stop(start+duration+.01);
+  source.stop(start+duration);
  }
+
+ // 낮은 둔탁한 충격음
+ const osc=ctx.createOscillator();
+ const gain=ctx.createGain();
+
+ osc.type='triangle';
+ osc.frequency.setValueAtTime(150,now);
+ osc.frequency.exponentialRampToValueAtTime(45,now+.13);
+
+ gain.gain.setValueAtTime(.0001,now);
+ gain.gain.exponentialRampToValueAtTime(.35,now+.008);
+ gain.gain.exponentialRampToValueAtTime(.0001,now+.14);
+
+ osc.connect(gain);
+ gain.connect(ctx.destination);
+
+ osc.start(now);
+ osc.stop(now+.15);
 }
 
-function breakBall(e){
- e.preventDefault();
- if(isBroken)return;
- isBroken=true;
+ball.addEventListener('pointerdown',()=>{
  playSound();
+});
 
- for(let i=0;i<26;i++){
-  const p=document.createElement('i');
-  p.className='piece';
-  p.style.setProperty('--w',(10+Math.random()*20)+'px');
-  p.style.setProperty('--h',(12+Math.random()*24)+'px');
-  p.style.setProperty('--c','#ff91b7');
-  const a=Math.random()*Math.PI*2;
-  const d=100+Math.random()*170;
-  p.style.setProperty('--x',Math.cos(a)*d+'px');
-  p.style.setProperty('--y',Math.sin(a)*d+'px');
-  p.style.setProperty('--r',(Math.random()*700-350)+'deg');
-  document.getElementById('game').appendChild(p);
-  setTimeout(()=>p.remove(),800);
- }
- ball.classList.add('broken');
-}
-
-ball.addEventListener('pointerdown',breakBall);
 </script>
 </body>
 </html>
